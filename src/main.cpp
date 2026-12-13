@@ -66,7 +66,7 @@ using Result = unique_ptr<PGresult, decltype(&PQclear)>;
 Result executeSQL(const char* sql, int count = 0,
                   const char* const* params = nullptr) {
     Connection conn(
-        PQconnectdb("dbname=sis_db user=codespace"),
+        PQconnectdb("dbname=sis_db"),
         PQfinish
     );
 
