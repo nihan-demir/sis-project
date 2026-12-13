@@ -65,3 +65,35 @@ Under development.
 ## License
 
 This project is licensed under the MIT License.
+
+## PostgreSQL Integration
+
+The C++ application is integrated with PostgreSQL using the libpq library.
+
+Implemented and manually tested operations:
+
+- Create student records (INSERT)
+- List student records (SELECT)
+- Update student records (UPDATE)
+- Delete student records (DELETE)
+- Parameterized SQL queries
+- Database error handling
+
+Student records are stored in the PostgreSQL database.
+
+### Local Compilation
+
+Install the required PostgreSQL development library:
+
+    sudo apt-get install -y libpq-dev
+
+Compile the application:
+
+    g++ -std=c++17 src/main.cpp -I/usr/include/postgresql -lpq -o /tmp/sis
+
+Run the application:
+
+    /tmp/sis
+
+The PostgreSQL service, sis_db database, students table and appropriate database permissions must be configured before running the application.
+

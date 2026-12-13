@@ -1,3 +1,5 @@
+#include <libpq-fe.h>
+#include <memory>
 #include <iostream>
 #include <vector>
 #include <string>
@@ -13,7 +15,7 @@ struct Student {
     string department;
 };
 
-vector<Student> students;
+
 
 void logError(const string& message) {
     ofstream logFile("error.log", ios::app);
@@ -57,79 +59,149 @@ string readText(const string& prompt) {
     return value;
 }
 
-int findStudent(int id) {
-    for (size_t i = 0; i < students.size(); i++) {
-        if (students[i].id == id) {
-            return static_cast<int>(i);
-        }
+
+using Connection = unique_ptr<PGconn, decltype(&PQfinish)>;
+using Result = unique_ptr<PGresult, decltype(&PQclear)>;
+
+Result executeSQL(const char* sql, int count = 0,
+                  const char* const* params = nullptr) {
+    Connection conn(
+        PQconnectdb("dbname=sis_db user=codespace"),
+        PQfinish
+    );
+
+    if (!conn || PQstatus(conn.get()) != CONNECTION_OK) {
+        throw runtime_error("Database connection failed.");
     }
-    return -1;
+
+    Result res(
+        PQexecParams(conn.get(), sql, count, nullptr,
+                     params, nullptr, nullptr, 0),
+        PQclear
+    );
+
+    if (!res) {
+        throw runtime_error("Database query failed.");
+    }
+
+    auto status = PQresultStatus(res.get());
+
+    if (status != PGRES_COMMAND_OK &&
+        status != PGRES_TUPLES_OK) {
+        throw runtime_error(PQresultErrorMessage(res.get()));
+    }
+
+    return res;
+}
+
+int findStudent(int id) {
+    string sid = to_string(id);
+    const char* params[] = {sid.c_str()};
+
+    auto res = executeSQL(
+        "SELECT id FROM students WHERE id = $1",
+        1, params
+    );
+
+    return PQntuples(res.get()) > 0 ? 0 : -1;
 }
 
 void addStudent() {
-    Student student;
+    int id = readInteger("Student ID: ");
 
-    student.id = readInteger("Student ID: ");
-
-    if (student.id <= 0) {
+    if (id <= 0) {
         throw invalid_argument("ID must be positive.");
     }
 
-    if (findStudent(student.id) != -1) {
+    if (findStudent(id) != -1) {
         throw invalid_argument("Student ID already exists.");
     }
 
-    student.name = readText("Student name: ");
-    student.department = readText("Department: ");
+    string name = readText("Student name: ");
+    string department = readText("Department: ");
+    string sid = to_string(id);
 
-    students.push_back(student);
+    const char* params[] = {
+        sid.c_str(),
+        name.c_str(),
+        department.c_str()
+    };
+
+    executeSQL(
+        "INSERT INTO students (id, name, department) "
+        "VALUES ($1, $2, $3)",
+        3, params
+    );
 
     cout << "Student added successfully." << endl;
 }
 
 void listStudents() {
-    if (students.empty()) {
+    auto res = executeSQL(
+        "SELECT id, name, department FROM students ORDER BY id"
+    );
+
+    int rows = PQntuples(res.get());
+
+    if (rows == 0) {
         cout << "No student records found." << endl;
         return;
     }
 
     cout << "\n--- Student Records ---\n";
 
-    for (const Student& student : students) {
-        cout << "ID: " << student.id << endl;
-        cout << "Name: " << student.name << endl;
-        cout << "Department: "
-             << student.department << endl;
+    for (int i = 0; i < rows; i++) {
+        cout << "ID: " << PQgetvalue(res.get(), i, 0) << endl;
+        cout << "Name: " << PQgetvalue(res.get(), i, 1) << endl;
+        cout << "Department: " << PQgetvalue(res.get(), i, 2) << endl;
         cout << "------------------------\n";
     }
 }
 
 void updateStudent() {
     int id = readInteger("Student ID to update: ");
-    int index = findStudent(id);
 
-    if (index == -1) {
+    if (findStudent(id) == -1) {
         throw runtime_error("Student not found.");
     }
 
     string name = readText("New name: ");
     string department = readText("New department: ");
+    string sid = to_string(id);
 
-    students[index].name = name;
-    students[index].department = department;
+    const char* params[] = {
+        name.c_str(),
+        department.c_str(),
+        sid.c_str()
+    };
+
+    auto res = executeSQL(
+        "UPDATE students SET name = $1, "
+        "department = $2 WHERE id = $3",
+        3, params
+    );
+
+    if (string(PQcmdTuples(res.get())) == "0") {
+        throw runtime_error("Student not found.");
+    }
 
     cout << "Student updated successfully." << endl;
 }
 
 void deleteStudent() {
     int id = readInteger("Student ID to delete: ");
-    int index = findStudent(id);
+    string sid = to_string(id);
 
-    if (index == -1) {
+    const char* params[] = {sid.c_str()};
+
+    auto res = executeSQL(
+        "DELETE FROM students WHERE id = $1",
+        1, params
+    );
+
+    if (string(PQcmdTuples(res.get())) == "0") {
         throw runtime_error("Student not found.");
     }
-
-    students.erase(students.begin() + index);
 
     cout << "Student deleted successfully." << endl;
 }
