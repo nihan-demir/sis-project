@@ -12,6 +12,14 @@ fi
 # shellcheck disable=SC1091
 source .env
 
+app_containers=$(docker ps -aq --filter "label=sis.app=$PGHOST")
+
+if [[ -n "$app_containers" ]]; then
+    while IFS= read -r container_id; do
+        docker rm -f "$container_id"
+    done <<< "$app_containers"
+fi
+
 if docker container inspect "$PGHOST" >/dev/null 2>&1; then
     docker rm -f "$PGHOST"
 fi
