@@ -1,5 +1,5 @@
-#include <libpq-fe.h>
-#include <memory>
+#include <pqxx/pqxx>
+#include "student.hpp"
 #include <iostream>
 #include <string>
 #include <fstream>
@@ -8,42 +8,34 @@
 #include <ctime>
 #include <iomanip>
 #include <cstdlib>
+#include <regex>
+#include <map>
 
 using namespace std;
 
-struct Student {
-    int id;
-    string name;
-    string department;
-};
-
-void logError(const string& message) {
+void logMessage(const string& level, const string& message) {
     const char* path = getenv("SIS_LOG_FILE");
-    ofstream logFile(path ? path : "error.log", ios::app);
+    ofstream file(path ? path : "error.log", ios::app);
 
     time_t now = time(nullptr);
     tm* timestamp = localtime(&now);
 
-    if (logFile) {
+    if (file) {
         if (timestamp) {
-            logFile << put_time(timestamp, "%Y-%m-%d %H:%M:%S");
+            file << put_time(timestamp, "%Y-%m-%d %H:%M:%S");
         }
-        logFile << " [ERROR] " << message << endl;
+        file << " [" << level << "] " << message << endl;
     } else {
-        cerr << "Warning: Log file could not be opened." << endl;
+        cerr << "Warning: Log file could not be opened.\n";
     }
+}
 
+void logError(const string& message) {
+    logMessage("ERROR", message);
     cerr << "Error: " << message << endl;
 }
 
-int readInteger(const string& prompt) {
-    cout << prompt;
-
-    string input;
-    if (!getline(cin, input)) {
-        throw runtime_error("Input closed.");
-    }
-
+int parseInteger(const string& input) {
     stringstream ss(input);
     int value;
     char extra;
@@ -51,29 +43,19 @@ int readInteger(const string& prompt) {
     if (!(ss >> value) || (ss >> extra)) {
         throw invalid_argument("Enter a valid integer.");
     }
-
     return value;
 }
 
-int readStudentID(const string& prompt) {
-    int id = readInteger(prompt);
+int validateID(const string& input) {
+    int id = parseInteger(input);
 
     if (id <= 0) {
         throw invalid_argument("ID must be positive.");
     }
-
     return id;
 }
 
-string readText(const string& prompt) {
-    cout << prompt;
-
-    string value;
-
-    if (!getline(cin, value)) {
-        throw runtime_error("Input closed.");
-    }
-
+string validateText(string value, size_t limit = 100) {
     size_t first = value.find_first_not_of(" \t\r\n");
 
     if (first == string::npos) {
@@ -83,8 +65,8 @@ string readText(const string& prompt) {
     size_t last = value.find_last_not_of(" \t\r\n");
     value = value.substr(first, last - first + 1);
 
-    if (value.size() > 100) {
-        throw invalid_argument("Input cannot exceed 100 bytes.");
+    if (value.size() > limit) {
+        throw invalid_argument("Input is too long.");
     }
 
     if (value.find('\0') != string::npos) {
@@ -94,186 +76,154 @@ string readText(const string& prompt) {
     return value;
 }
 
-using Connection = unique_ptr<PGconn, decltype(&PQfinish)>;
-using Result = unique_ptr<PGresult, decltype(&PQclear)>;
+string validateEmail(const string& input) {
+    string email = validateText(input, 255);
 
-Connection connectDatabase() {
-    Connection conn(PQconnectdb(""), PQfinish);
-
-    if (!conn || PQstatus(conn.get()) != CONNECTION_OK) {
-        throw runtime_error("Database connection failed.");
-    }
-
-    return conn;
-}
-
-Result executeSQL(PGconn* conn,
-                  const char* sql,
-                  int count = 0,
-                  const char* const* params = nullptr) {
-
-    Result res(
-        PQexecParams(conn, sql, count, nullptr,
-                     params, nullptr, nullptr, 0),
-        PQclear
+    static const regex pattern(
+        R"(^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$)"
     );
 
-    if (!res) {
-        throw runtime_error("Database query failed.");
+    if (!regex_match(email, pattern)) {
+        throw invalid_argument("Invalid email address.");
     }
 
-    auto status = PQresultStatus(res.get());
-
-    if (status != PGRES_COMMAND_OK &&
-        status != PGRES_TUPLES_OK) {
-        throw runtime_error(PQresultErrorMessage(res.get()));
-    }
-
-    return res;
+    return email;
 }
 
-class Transaction {
-private:
-    PGconn* conn;
-    bool active;
+string readInput(const string& prompt) {
+    cout << prompt;
+    string value;
 
-public:
-    explicit Transaction(PGconn* connection)
-        : conn(connection), active(false) {
-        executeSQL(conn, "BEGIN");
-        active = true;
+    if (!getline(cin, value)) {
+        throw runtime_error("Input closed.");
     }
 
-    Transaction(const Transaction&) = delete;
-    Transaction& operator=(const Transaction&) = delete;
+    return value;
+}
 
-    void commit() {
-        executeSQL(conn, "COMMIT");
-        active = false;
-    }
+void addStudent(const Student& student) {
+    int id = validateID(to_string(student.id));
+    string name = validateText(student.name);
+    string surname = validateText(student.surname);
+    string department = validateText(student.department);
+    string email = validateEmail(student.email);
 
-    ~Transaction() noexcept {
-        if (active) {
-            PGresult* result = PQexec(conn, "ROLLBACK");
+    pqxx::connection conn("");
+    pqxx::work transaction(conn);
 
-            if (result) {
-                PQclear(result);
-            }
-        }
-    }
-};
-
-void addStudent() {
-    int id = readStudentID("Student ID: ");
-    string name = readText("Student name: ");
-    string department = readText("Department: ");
-    string sid = to_string(id);
-
-    auto conn = connectDatabase();
-    Transaction transaction(conn.get());
-
-    const char* params[] = {
-        sid.c_str(),
-        name.c_str(),
-        department.c_str()
-    };
-
-    auto res = executeSQL(
-        conn.get(),
-        "INSERT INTO students (id, name, department) "
-        "VALUES ($1, $2, $3) "
-        "ON CONFLICT (id) DO NOTHING",
-        3, params
+    transaction.exec_params(
+        "INSERT INTO students "
+        "(id, name, surname, department, email) "
+        "VALUES ($1, $2, $3, $4, $5)",
+        id, name, surname, department, email
     );
-
-    if (string(PQcmdTuples(res.get())) == "0") {
-        throw invalid_argument("Student ID already exists.");
-    }
 
     transaction.commit();
 
-    cout << "Student added successfully." << endl;
+    logMessage("INFO", "Student added: ID " + to_string(id));
+    cout << "Student added successfully.\n";
 }
 
 void listStudents() {
-    auto conn = connectDatabase();
+    pqxx::connection conn("");
+    pqxx::read_transaction transaction(conn);
 
-    auto res = executeSQL(
-        conn.get(),
-        "SELECT id, name, department "
+    auto result = transaction.exec(
+        "SELECT id, name, surname, department, email "
         "FROM students ORDER BY id"
     );
 
-    int rows = PQntuples(res.get());
+    if (result.empty()) {
+        cout << "No student records found.\n";
+    } else {
+        cout << "\n--- Student Records ---\n";
 
-    if (rows == 0) {
-        cout << "No student records found." << endl;
-        return;
+        for (const auto& row : result) {
+            cout << "ID: " << row[0].as<int>() << '\n';
+            cout << "Name: " << row[1].c_str() << '\n';
+            cout << "Surname: " << row[2].c_str() << '\n';
+            cout << "Department: " << row[3].c_str() << '\n';
+            cout << "Email: " << row[4].c_str() << '\n';
+            cout << "------------------------\n";
+        }
     }
 
-    cout << "\n--- Student Records ---\n";
-
-    for (int i = 0; i < rows; i++) {
-        cout << "ID: " << PQgetvalue(res.get(), i, 0) << endl;
-        cout << "Name: " << PQgetvalue(res.get(), i, 1) << endl;
-        cout << "Department: " << PQgetvalue(res.get(), i, 2) << endl;
-        cout << "------------------------\n";
-    }
+    transaction.commit();
+    logMessage("INFO", "Student records listed.");
 }
 
-void updateStudent() {
-    int id = readStudentID("Student ID to update: ");
-    string name = readText("New name: ");
-    string department = readText("New department: ");
-    string sid = to_string(id);
+void updateStudent(int id, const map<string, string>& fields) {
+    validateID(to_string(id));
 
-    auto conn = connectDatabase();
-    Transaction transaction(conn.get());
+    if (fields.empty()) {
+        throw invalid_argument("No fields provided for update.");
+    }
 
-    const char* params[] = {
-        name.c_str(),
-        department.c_str(),
-        sid.c_str()
+    pqxx::connection conn("");
+    pqxx::work transaction(conn);
+
+    auto result = transaction.exec_params(
+        "SELECT name, surname, department, email "
+        "FROM students WHERE id = $1 FOR UPDATE", id
+    );
+
+    if (result.empty()) {
+        throw runtime_error("Student not found.");
+    }
+
+    Student student{
+        id,
+        result[0][0].as<string>(),
+        result[0][1].as<string>(),
+        result[0][2].as<string>(),
+        result[0][3].as<string>()
     };
 
-    auto res = executeSQL(
-        conn.get(),
-        "UPDATE students SET name = $1, "
-        "department = $2 WHERE id = $3",
-        3, params
-    );
-
-    if (string(PQcmdTuples(res.get())) == "0") {
-        throw runtime_error("Student not found.");
+    for (const auto& field : fields) {
+        if (field.first == "--name") {
+            student.name = validateText(field.second);
+        } else if (field.first == "--surname") {
+            student.surname = validateText(field.second);
+        } else if (field.first == "--dept") {
+            student.department = validateText(field.second);
+        } else if (field.first == "--email") {
+            student.email = validateEmail(field.second);
+        } else {
+            throw invalid_argument("Unknown update field.");
+        }
     }
+
+    transaction.exec_params(
+        "UPDATE students SET name = $1, surname = $2, "
+        "department = $3, email = $4 WHERE id = $5",
+        student.name, student.surname,
+        student.department, student.email, id
+    );
 
     transaction.commit();
 
-    cout << "Student updated successfully." << endl;
+    logMessage("INFO", "Student updated: ID " + to_string(id));
+    cout << "Student updated successfully.\n";
 }
 
-void deleteStudent() {
-    int id = readStudentID("Student ID to delete: ");
-    string sid = to_string(id);
+void deleteStudent(int id) {
+    validateID(to_string(id));
 
-    auto conn = connectDatabase();
-    Transaction transaction(conn.get());
+    pqxx::connection conn("");
+    pqxx::work transaction(conn);
 
-    const char* params[] = {sid.c_str()};
-
-    auto res = executeSQL(
-        conn.get(),
-        "DELETE FROM students WHERE id = $1",
-        1, params
+    auto result = transaction.exec_params(
+        "DELETE FROM students WHERE id = $1", id
     );
 
-    if (string(PQcmdTuples(res.get())) == "0") {
+    if (result.affected_rows() == 0) {
         throw runtime_error("Student not found.");
     }
 
     transaction.commit();
 
-    cout << "Student deleted successfully." << endl;
+    logMessage("INFO", "Student deleted: ID " + to_string(id));
+    cout << "Student deleted successfully.\n";
 }
 
 void displayMenu() {
@@ -288,37 +238,142 @@ void displayMenu() {
     cout << "================================\n";
 }
 
-int main() {
+string requiredField(const map<string, string>& args,
+                     const string& key) {
+    auto it = args.find(key);
+
+    if (it == args.end()) {
+        throw invalid_argument("Missing argument: " + key);
+    }
+
+    return it->second;
+}
+
+void runCLI(int argc, char* argv[]) {
+    string command = argv[1];
+    map<string, string> args;
+
+    for (int i = 2; i < argc; i += 2) {
+        if (i + 1 >= argc) {
+            throw invalid_argument("Missing argument value.");
+        }
+
+        string key = argv[i];
+
+        if (key != "--id" && key != "--name" &&
+            key != "--surname" && key != "--dept" &&
+            key != "--email") {
+            throw invalid_argument("Unknown argument: " + key);
+        }
+
+        if (!args.emplace(key, argv[i + 1]).second) {
+            throw invalid_argument("Duplicate argument: " + key);
+        }
+    }
+
+    if (command == "add") {
+        Student student{
+            validateID(requiredField(args, "--id")),
+            requiredField(args, "--name"),
+            requiredField(args, "--surname"),
+            requiredField(args, "--dept"),
+            requiredField(args, "--email")
+        };
+
+        addStudent(student);
+
+    } else if (command == "list") {
+        if (!args.empty()) {
+            throw invalid_argument("List takes no arguments.");
+        }
+
+        listStudents();
+
+    } else if (command == "update") {
+        int id = validateID(requiredField(args, "--id"));
+        args.erase("--id");
+        updateStudent(id, args);
+
+    } else if (command == "delete") {
+        if (args.size() != 1) {
+            throw invalid_argument("Delete requires only --id.");
+        }
+
+        deleteStudent(validateID(requiredField(args, "--id")));
+
+    } else {
+        throw invalid_argument("Unknown command.");
+    }
+}
+
+int main(int argc, char* argv[]) {
+    if (argc > 1) {
+        try {
+            runCLI(argc, argv);
+            return 0;
+        } catch (const exception& e) {
+            logError(e.what());
+            return 1;
+        }
+    }
+
     while (true) {
         displayMenu();
 
         try {
-            int choice = readInteger("Enter your choice: ");
+            int choice = parseInteger(
+                readInput("Enter your choice: ")
+            );
 
             switch (choice) {
-                case 1:
-                    addStudent();
+                case 1: {
+                    Student student{
+                        validateID(readInput("Student ID: ")),
+                        readInput("Name: "),
+                        readInput("Surname: "),
+                        readInput("Department: "),
+                        readInput("Email: ")
+                    };
+
+                    addStudent(student);
                     break;
+                }
 
                 case 2:
                     listStudents();
                     break;
 
-                case 3:
-                    updateStudent();
+                case 3: {
+                    int id = validateID(
+                        readInput("Student ID to update: ")
+                    );
+
+                    map<string, string> fields{
+                        {"--name", readInput("New name: ")},
+                        {"--surname", readInput("New surname: ")},
+                        {"--dept", readInput("New department: ")},
+                        {"--email", readInput("New email: ")}
+                    };
+
+                    updateStudent(id, fields);
                     break;
+                }
 
                 case 4:
-                    deleteStudent();
+                    deleteStudent(validateID(
+                        readInput("Student ID to delete: ")
+                    ));
                     break;
 
                 case 5:
+                    logMessage("INFO", "Application closed.");
                     cout << "Exiting the system.\n";
                     return 0;
 
                 default:
                     throw invalid_argument("Invalid menu choice.");
             }
+
         } catch (const exception& e) {
             logError(e.what());
 
@@ -327,6 +382,4 @@ int main() {
             }
         }
     }
-
-    return 0;
 }

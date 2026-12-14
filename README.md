@@ -4,7 +4,7 @@
 
 This is an individual term project developed for the System Programming course at Fenerbahce University.
 
-The project aims to develop a C++ command-line Student Information System connected to a PostgreSQL database and running in Docker containers.
+The Student Information System is a C++17 command-line application integrated with PostgreSQL using libpqxx and deployed using Docker containers without Docker Compose.
 
 ## Developer
 
@@ -12,22 +12,28 @@ The project aims to develop a C++ command-line Student Information System connec
 - Department: Computer Engineering
 - Course: System Programming
 
-## Planned Features
+## Implemented Features
 
-- Create student records
-- List student records
-- Update student information
-- Delete student records
-- PostgreSQL database integration
-- Transaction management
-- Input validation
-- Error handling and logging
-- Unit and integration testing
+- Create, list, update and delete student records
+- Interactive menu and command-line interface
+- Student ID, name, surname, department and email fields
+- PostgreSQL database integration using libpqxx
+- Transaction management and automatic rollback using RAII
+- Parameterized SQL queries
+- Input and email validation
+- Duplicate student ID protection
+- Exception handling
+- Timestamped operation and error logging
+- Persistent database storage
+- Automated Docker resource management
+- Startup failure cleanup and signal handling
 
 ## Technologies
 
-- C++
+- C++17
+- libpqxx
 - PostgreSQL
+- CMake
 - Docker
 - Bash
 - Linux (Ubuntu)
@@ -35,15 +41,115 @@ The project aims to develop a C++ command-line Student Information System connec
 - GitHub Actions
 - Docker Hub
 
+## Project Structure
+
+    src/           C++ source files
+    include/       C++ header files
+    database/      Database initialization
+    scripts/       Docker management scripts
+    CMakeLists.txt Build configuration
+    Dockerfile     Application image configuration
+    .env.example   Environment configuration template
+    sis            Command-line launcher
+
+## Quick Start
+
+Requirements: Docker, Bash and Git.
+
+Initialize the system:
+
+    ./scripts/start.sh
+
+List student records:
+
+    ./sis list
+
+Add a student:
+
+    ./sis add --id 1001 --name Ali --surname Yilmaz --dept CSE --email ali@school.edu
+
+Update a student:
+
+    ./sis update --id 1001 --email ali.yilmaz@school.edu
+
+Delete a student:
+
+    ./sis delete --id 1001
+
+Stop the system:
+
+    ./scripts/stop.sh
+
 ## Container Management
 
-The containers will be managed using Bash scripts without Docker Compose.
+Docker containers are managed using Bash scripts without Docker Compose.
 
-- start.sh
-- stop.sh
-- reset.sh
-- status.sh
-- push.sh
+- scripts/start.sh: Initializes and starts the system.
+- scripts/stop.sh: Stops the system and preserves database data.
+- scripts/status.sh: Displays Docker resource status.
+- scripts/reset.sh: Removes containers, network and database volume after confirmation.
+- scripts/push.sh: Builds, tags and publishes the application image to Docker Hub.
+
+The system uses the official postgres:latest image.
+
+The startup script checks database readiness using pg_isready and cleans up newly created resources when startup fails.
+
+## Local Compilation
+
+Install the required development packages:
+
+    sudo apt-get update
+    sudo apt-get install -y g++ cmake make pkg-config libpqxx-dev
+
+Build the application:
+
+    cmake -S . -B build
+    cmake --build build
+
+Run the compiled application:
+
+    ./build/sis
+
+A configured PostgreSQL database and connection environment variables are required for local execution.
+
+## Transaction Management
+
+Database write operations use libpqxx transactions.
+
+Successful operations are committed. Uncommitted transactions are automatically rolled back when exceptions occur.
+
+Parameterized SQL queries are used for database operations.
+
+## Logging
+
+Successful operations and errors are recorded with timestamps.
+
+Docker application logs are stored in:
+
+    logs/error.log
+
+## Manual Test Results
+
+| Test | Result |
+| --- | --- |
+| Student creation | PASSED |
+| Student listing | PASSED |
+| Invalid email validation | PASSED |
+| Duplicate student ID | PASSED |
+| Student update | PASSED |
+| Student deletion | PASSED |
+| Negative student ID | PASSED |
+| Failed-operation record verification | PASSED |
+| Operation and error logging | PASSED |
+| Command-line CRUD operations | PASSED |
+| ShellCheck validation | PASSED |
+| Repeated startup | PASSED |
+| Startup failure cleanup | PASSED |
+| System shutdown | PASSED |
+| Database reset | PASSED |
+| System reinitialization | PASSED |
+
+Automated unit and integration tests, including comprehensive transaction rollback verification, are planned for the next development stage.
 
 ## Branch Structure
 
@@ -60,66 +166,10 @@ The containers will be managed using Bash scripts without Docker Compose.
 
 ## Project Status
 
-Under development.
+Core application and Docker management features are implemented and manually tested.
+
+Automated testing, CI/CD and final documentation are in progress.
 
 ## License
 
 This project is licensed under the MIT License.
-
-## PostgreSQL Integration
-
-The C++ application is integrated with PostgreSQL using the libpq library.
-
-Implemented and manually tested operations:
-
-- Create student records (INSERT)
-- List student records (SELECT)
-- Update student records (UPDATE)
-- Delete student records (DELETE)
-- Parameterized SQL queries
-- Database error handling
-
-Student records are stored in the PostgreSQL database.
-
-### Local Compilation
-
-Install the required PostgreSQL development library:
-
-    sudo apt-get install -y libpq-dev
-
-Compile the application:
-
-    g++ -std=c++17 src/main.cpp -I/usr/include/postgresql -lpq -o /tmp/sis
-
-Run the application:
-
-    /tmp/sis
-
-The PostgreSQL service, sis_db database, students table and appropriate database permissions must be configured before running the application.
-
-
-## Transaction Management and Input Validation
-
-The Student Information System implements:
-
-- Explicit BEGIN, COMMIT and ROLLBACK transactions.
-- Automatic rollback using RAII.
-- Positive student ID validation.
-- Empty input and input length validation.
-- Duplicate student ID protection.
-- Parameterized SQL queries.
-- Exception handling and timestamped error logging.
-- Persistent Docker logs stored in logs/error.log.
-
-### Manual Test Results
-
-- Negative student ID: PASSED
-- Empty student name: PASSED
-- Invalid integer input: PASSED
-- Student insertion and commit: PASSED
-- Duplicate ID and rollback scenario: PASSED
-- Student update: PASSED
-- Student deletion: PASSED
-- Persistent error logging: PASSED
-- Database reset and reinitialization: PASSED
-

@@ -1,15 +1,19 @@
 FROM ubuntu:24.04
 
 RUN apt-get update && \
-    apt-get install -y g++ libpq-dev && \
+    apt-get install -y --no-install-recommends \
+    g++ cmake make pkg-config libpqxx-dev && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-COPY src/main.cpp .
+COPY CMakeLists.txt .
+COPY src/ src/
+COPY include/ include/
 
-RUN g++ -std=c++17 main.cpp \
-    -I/usr/include/postgresql -lpq -o sis
+RUN cmake -S . -B build && \
+    cmake --build build && \
+    cp build/sis /app/sis
 
 ENV PGDATABASE=sis_db
 ENV PGUSER=codespace
