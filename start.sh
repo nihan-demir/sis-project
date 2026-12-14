@@ -40,7 +40,10 @@ docker exec "$PGHOST" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 
 docker build -t "$APP_IMAGE" .
 
+mkdir -p "$(pwd)/logs"
 docker run --rm -it \
+    -v "$(pwd)/logs:/app/logs" \
+    -e SIS_LOG_FILE=/app/logs/error.log \
     --network "$DOCKER_NETWORK" \
     -e PGHOST="$PGHOST" \
     -e PGUSER="$POSTGRES_USER" \
