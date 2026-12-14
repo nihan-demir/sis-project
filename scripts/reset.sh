@@ -1,29 +1,30 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
-cd "$(dirname "$0")"
+trap 'echo "ERROR: System reset failed." >&2' ERR
+
+cd "$(dirname "$0")/.."
 
 if [ ! -f .env ]; then
     cp .env.example .env
 fi
 
+# shellcheck disable=SC1091
 source .env
 
 echo "WARNING: All database data will be deleted."
 read -r -p "Are you sure? (yes/no): " answer
 
-if [ "$answer" != "yes" ]; then
+if [[ "$answer" != "yes" ]]; then
     echo "Reset cancelled."
     exit 0
 fi
 
-if docker container inspect "$PGHOST" >/dev/null 2>&1; then
-    docker rm -f "$PGHOST"
-fi
+bash scripts/stop.sh
 
 if docker volume inspect "$DOCKER_VOLUME" >/dev/null 2>&1; then
     docker volume rm "$DOCKER_VOLUME"
 fi
 
-echo "Database reset completed successfully."
-echo "Run ./start.sh to initialize the system again."
+echo "System reset completed successfully."
+echo "Run ./scripts/start.sh to initialize the system."

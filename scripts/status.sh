@@ -1,12 +1,15 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
-cd "$(dirname "$0")"
+trap 'echo "ERROR: Status check failed." >&2' ERR
+
+cd "$(dirname "$0")/.."
 
 if [ ! -f .env ]; then
     cp .env.example .env
 fi
 
+# shellcheck disable=SC1091
 source .env
 
 echo "=== SIS System Status ==="
