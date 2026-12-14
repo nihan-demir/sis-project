@@ -84,7 +84,7 @@ docker build -t "$APP_IMAGE" .
 
 mkdir -p logs
 
-run_options=(--rm -i)
+run_options=(--rm -i --label "sis.app=$PGHOST")
 
 if [[ -t 0 && -t 1 ]]; then
     run_options+=(-t)

@@ -11,7 +11,7 @@ COPY CMakeLists.txt .
 COPY src/ src/
 COPY include/ include/
 
-RUN cmake -S . -B build && \
+RUN cmake -S . -B build -DBUILD_TESTING=OFF && \
     cmake --build build && \
     cp build/sis /app/sis
 
