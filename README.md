@@ -97,3 +97,29 @@ Run the application:
 
 The PostgreSQL service, sis_db database, students table and appropriate database permissions must be configured before running the application.
 
+
+## Transaction Management and Input Validation
+
+The Student Information System implements:
+
+- Explicit BEGIN, COMMIT and ROLLBACK transactions.
+- Automatic rollback using RAII.
+- Positive student ID validation.
+- Empty input and input length validation.
+- Duplicate student ID protection.
+- Parameterized SQL queries.
+- Exception handling and timestamped error logging.
+- Persistent Docker logs stored in logs/error.log.
+
+### Manual Test Results
+
+- Negative student ID: PASSED
+- Empty student name: PASSED
+- Invalid integer input: PASSED
+- Student insertion and commit: PASSED
+- Duplicate ID and rollback scenario: PASSED
+- Student update: PASSED
+- Student deletion: PASSED
+- Persistent error logging: PASSED
+- Database reset and reinitialization: PASSED
+
