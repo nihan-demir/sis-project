@@ -1,5 +1,9 @@
 # Student Information System (SIS)
 
+[![SIS Continuous Integration](https://github.com/nihan-demir/sis-project/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/nihan-demir/sis-project/actions/workflows/ci.yml)
+
+[Docker Hub Repository](https://hub.docker.com/r/nihandemir/sis-project-app)
+
 ## Project Introduction
 
 This is an individual term project developed for the System Programming course at Fenerbahce University.
@@ -27,6 +31,11 @@ The Student Information System is a C++17 command-line application integrated wi
 - Persistent database storage
 - Automated Docker resource management
 - Startup failure cleanup and signal handling
+- Application container cleanup
+- Automated unit and integration testing
+- Transaction rollback verification
+- GitHub Actions continuous integration
+- Public Docker Hub image distribution
 
 ## Technologies
 
@@ -47,6 +56,11 @@ The Student Information System is a C++17 command-line application integrated wi
     include/       C++ header files
     database/      Database initialization
     scripts/       Docker management scripts
+    tests/         Automated test files
+    .github/       GitHub Actions CI workflow
+    README.md      Project overview
+    INSTALL.md     Installation instructions
+    MANUAL.md      User manual
     CMakeLists.txt Build configuration
     Dockerfile     Application image configuration
     .env.example   Environment configuration template
@@ -149,7 +163,64 @@ Docker application logs are stored in:
 | Database reset | PASSED |
 | System reinitialization | PASSED |
 
-Automated unit and integration tests, including comprehensive transaction rollback verification, are planned for the next development stage.
+## Automated Test Results
+
+| Test Category | Passed | Failed |
+| --- | ---: | ---: |
+| Unit tests | 12 | 0 |
+| Integration tests | 10 | 0 |
+| Transaction rollback test | 1 | 0 |
+| Total automated tests | 23 | 0 |
+
+Four additional container cleanup checks were completed successfully.
+
+### Run Unit Tests
+
+    cmake -S . -B build -DBUILD_TESTING=ON
+    cmake --build build
+    ctest --test-dir build --output-on-failure
+
+### Run Integration and Rollback Tests
+
+    ./tests/integration_tests.sh
+
+### Validate Bash Scripts
+
+    shellcheck sis scripts/*.sh tests/*.sh
+
+## Continuous Integration
+
+GitHub Actions automatically builds and tests the application on
+configured branch pushes and pull requests.
+
+The CI workflow includes:
+
+- CMake configuration and compilation
+- Automated unit tests
+- ShellCheck validation
+- PostgreSQL integration tests
+- Transaction rollback verification
+- Docker image verification
+
+Workflow: .github/workflows/ci.yml
+
+## Docker Hub
+
+The application image is publicly available at:
+
+https://hub.docker.com/r/nihandemir/sis-project-app
+
+Available tags:
+
+- nihandemir/sis-project-app:latest
+- nihandemir/sis-project-app:v1.0
+
+Download the published image:
+
+    docker pull nihandemir/sis-project-app:v1.0
+
+The application requires a configured PostgreSQL database.
+See INSTALL.md for complete setup instructions.
 
 ## Branch Structure
 
@@ -166,9 +237,14 @@ Automated unit and integration tests, including comprehensive transaction rollba
 
 ## Project Status
 
-Core application and Docker management features are implemented and manually tested.
+Core application features, PostgreSQL integration, Docker management,
+automated testing and continuous integration are implemented and verified.
 
-Automated testing, CI/CD and final documentation are in progress.
+All 23 automated tests and four additional container cleanup checks passed.
+
+Both Docker Hub image tags were published and verified for public access.
+
+Final release and submission verification remain in progress.
 
 ## License
 
